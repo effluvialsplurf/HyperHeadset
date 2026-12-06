@@ -20,6 +20,7 @@ use tokio::sync::oneshot;
 use worker::{Command as WorkerCommand, Settings, Shared, Status};
 
 const INDEX_HTML: &str = include_str!("index.html");
+const FAVICON_SVG: &str = include_str!("favicon.svg");
 const DEFAULT_PORT: u16 = 8710;
 /// How long a settings request waits for the device thread (a refresh can block for seconds).
 const WRITE_TIMEOUT: Duration = Duration::from_secs(20);
@@ -84,6 +85,8 @@ async fn main() {
 fn router(state: AppState) -> Router {
     Router::new()
         .route("/", get(index))
+        .route("/favicon.svg", get(favicon))
+        .route("/favicon.ico", get(favicon_ico))
         .route("/api/status", get(get_status))
         .route("/api/settings", axum::routing::post(post_settings))
         .layer(DefaultBodyLimit::max(16 * 1024))
@@ -144,7 +147,7 @@ async fn guard(State(app): State<AppState>, req: Request, next: Next) -> Respons
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static(
             "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; \
-             connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+             img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
         ),
     );
     resp
@@ -152,6 +155,19 @@ async fn guard(State(app): State<AppState>, req: Request, next: Next) -> Respons
 
 async fn index() -> Html<&'static str> {
     Html(INDEX_HTML)
+}
+
+async fn favicon() -> Response {
+    ([(header::CONTENT_TYPE, "image/svg+xml")], FAVICON_SVG).into_response()
+}
+
+/// Browsers probe `/favicon.ico` by default; point them at the SVG instead of a 404.
+async fn favicon_ico() -> Response {
+    (
+        StatusCode::TEMPORARY_REDIRECT,
+        [(header::LOCATION, "/favicon.svg")],
+    )
+        .into_response()
 }
 
 async fn get_status(State(app): State<AppState>) -> Response {
