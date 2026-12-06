@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HyperX Headset</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #181b22; --panel2: #1f232c; --line: #2a2f3a;
+    --text: #e6e8ee; --muted: #8b93a3; --accent: #e5392b; --ok: #3ecf8e; --warn: #f5a524;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: .2px; }
+  h1 small { display: block; color: var(--muted); font-weight: 400; font-size: 13px; margin-top: 2px; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+    background: var(--panel2); border: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--accent); } .dot.warn { background: var(--warn); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 0 0 14px; font-weight: 600; }
+  .notice { background: #2a2113; border: 1px solid #5a4318; color: #f3d9a4; border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; }
+  .empty { text-align: center; padding: 48px 16px; color: var(--muted); }
+  .empty strong { display: block; color: var(--text); font-size: 18px; margin-bottom: 6px; }
+  .error { background: #2b1416; border: 1px solid #6b2428; color: #f3b4b8; border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; }
+  .battery { display: flex; align-items: center; gap: 16px; }
+  .bar { flex: 1; height: 14px; background: var(--panel2); border-radius: 7px; overflow: hidden; border: 1px solid var(--line); }
+  .bar > div { height: 100%; width: 0; background: var(--ok); transition: width .4s, background .4s; }
+  .pct { font-size: 28px; font-weight: 600; min-width: 72px; text-align: right; font-variant-numeric: tabular-nums; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 520px) { .grid { grid-template-columns: 1fr; } }
+  .stat { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+  .stat .k { color: var(--muted); font-size: 12px; } .stat .v { font-size: 16px; margin-top: 2px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: 0; padding-top: 0; }
+  .row .label { flex: 1; } .row .label small { display: block; color: var(--muted); font-size: 12px; }
+  .row.disabled .label { opacity: .55; }
+  .row.na { display: none; }
+  .switch { position: relative; width: 44px; height: 24px; flex: none; }
+  .switch input { opacity: 0; width: 100%; height: 100%; position: absolute; margin: 0; cursor: pointer; z-index: 1; }
+  .switch span { position: absolute; inset: 0; background: #3a4150; border-radius: 12px; transition: background .2s; }
+  .switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .2s; }
+  .switch input:checked + span { background: var(--accent); }
+  .switch input:checked + span::after { transform: translateX(20px); }
+  .switch input:disabled { cursor: not-allowed; } .switch input:disabled + span { opacity: .45; }
+  .switch input:focus-visible + span { outline: 2px solid #fff; outline-offset: 2px; }
+  input[type=range] { width: 200px; accent-color: var(--accent); }
+  select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; }
+  select:disabled, input[type=range]:disabled { opacity: .45; cursor: not-allowed; }
+  .val { min-width: 36px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .ctl { display: flex; align-items: center; gap: 10px; }
+  .bands { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; margin-top: 14px; }
+  .band { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+  .band input[type=range] { writing-mode: vertical-lr; direction: rtl; width: 28px; height: 130px; }
+  .band .db { color: var(--text); font-variant-numeric: tabular-nums; }
+  button { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 7px 14px; font: inherit; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="name">HyperX Headset<small id="subtitle">Local control panel</small></h1>
+    <div class="badge"><span class="dot" id="conn-dot"></span><span id="conn-text">Connecting…</span></div>
+  </header>
+
+  <div class="error" id="error" hidden></div>
+  <div class="notice" id="readonly" hidden></div>
+
+  <div class="card empty" id="empty" hidden>
+    <strong>No headset found</strong>
+    Plug in the USB dongle or connect the headset over Bluetooth and switch it on. This page keeps looking.
+  </div>
+
+  <div id="panel" hidden>
+    <div class="card">
+      <h2>Status</h2>
+      <div class="battery">
+        <div class="bar"><div id="bat-bar"></div></div>
+        <div class="pct" id="bat-pct">–</div>
+      </div>
+      <div class="sub" id="bat-sub"></div>
+      <div class="grid" style="margin-top:14px">
+        <div class="stat"><div class="k">Connection</div><div class="v" id="st-conn">–</div></div>
+        <div class="stat"><div class="k">Transport</div><div class="v" id="st-transport">–</div></div>
+        <div class="stat"><div class="k">Microphone</div><div class="v" id="st-mute">–</div></div>
+        <div class="stat"><div class="k">Mic connected</div><div class="v" id="st-mic">–</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Settings</h2>
+      <div class="row" id="row-mute"><div class="label">Mute microphone</div>
+        <label class="switch"><input type="checkbox" id="mute"><span></span></label></div>
+      <div class="row" id="row-sidetone"><div class="label">Side tone<small>Hear your own voice</small></div>
+        <label class="switch"><input type="checkbox" id="sidetone"><span></span></label></div>
+      <div class="row" id="row-sidetone_volume"><div class="label">Side tone volume</div>
+        <div class="ctl"><input type="range" id="sidetone_volume" min="0" max="250" step="25"><span class="val" id="sidetone_volume-val"></span></div></div>
+      <div class="row" id="row-surround_sound"><div class="label">Surround sound</div>
+        <label class="switch"><input type="checkbox" id="surround_sound"><span></span></label></div>
+      <div class="row" id="row-voice_prompt"><div class="label">Voice prompts</div>
+        <label class="switch"><input type="checkbox" id="voice_prompt"><span></span></label></div>
+      <div class="row" id="row-playback_muted"><div class="label">Mute playback<small>Silent mode</small></div>
+        <label class="switch"><input type="checkbox" id="playback_muted"><span></span></label></div>
+      <div class="row" id="row-noise_gate"><div class="label">Noise gate</div>
+        <label class="switch"><input type="checkbox" id="noise_gate"><span></span></label></div>
+      <div class="row" id="row-auto_off_minutes"><div class="label">Automatic shutdown</div>
+        <select id="auto_off_minutes"></select></div>
+    </div>
+
+    <div class="card" id="eq-card" hidden>
+      <h2>Equalizer</h2>
+      <div class="row" id="row-eq_preset"><div class="label">Preset<small id="eq-sync"></small></div>
+        <select id="eq_preset"></select></div>
+      <div class="bands" id="bands"></div>
+      <div class="hint" id="eq-hint"></div>
+      <div style="margin-top:12px" id="eq-apply-wrap" hidden><button id="eq-apply">Apply custom bands</button></div>
+    </div>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const BOOL = ["mute", "sidetone", "surround_sound", "voice_prompt", "playback_muted", "noise_gate"];
+const STATUS_KEY = { mute: "muted", sidetone: "sidetone", playback_muted: "playback_muted" };
+let status = null;
+let busy = 0;               // in-flight writes; pause UI refresh while > 0
+let dirtyBands = false;     // user is editing EQ bands
+let lastEqSig = "";
+
+function showError(msg) { const e = $("error"); e.textContent = msg || ""; e.hidden = !msg; }
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  let body = null;
+  try { body = await r.json(); } catch (_) {}
+  if (!r.ok) throw new Error((body && body.error) || ("HTTP " + r.status));
+  return body;
+}
+
+async function post(settings) {
+  busy++;
+  showError("");
+  try {
+    const res = await api("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(settings),
+    });
+    if (res.status) { status = res.status; render(); }
+  } catch (e) {
+    showError(e.message);
+    await refresh();
+  } finally { busy--; }
+}
+
+function setRow(key, cap, readOnlyNote) {
+  const row = $("row-" + key);
+  if (!row) return;
+  const known = cap && (cap.readable || cap.writable);
+  row.classList.toggle("na", !known);
+  row.classList.toggle("disabled", !!known && !cap.writable);
+  const ctl = $(key);
+  if (ctl) ctl.disabled = !(cap && cap.writable);
+  row.title = known && !cap.writable ? readOnlyNote : "";
+}
+
+function render() {
+  const s = status;
+  if (!s) return;
+  const found = s.headset_found;
+  $("empty").hidden = found;
+  $("panel").hidden = !found;
+  $("name").firstChild.textContent = (found && s.device_name) || "HyperX Headset";
+  $("subtitle").textContent = found ? "Local control panel" : "Local control panel";
+  const dot = $("conn-dot");
+  if (!found) { dot.className = "dot bad"; $("conn-text").textContent = "No headset"; }
+  else if (!s.connected) { dot.className = "dot warn"; $("conn-text").textContent = "Headset off / out of range"; }
+  else { dot.className = "dot ok"; $("conn-text").textContent = "Connected"; }
+  if (!found) { $("readonly").hidden = true; return; }
+
+  const ro = $("readonly");
+  ro.hidden = !s.read_only;
+  ro.textContent = s.read_only_reason || "Read-only connection";
+  const note = s.read_only_reason || "Not supported by this headset";
+
+  // Battery
+  const b = s.battery_level;
+  $("bat-pct").textContent = b == null ? "–" : b + "%";
+  const bar = $("bat-bar");
+  bar.style.width = (b == null ? 0 : b) + "%";
+  bar.style.background = b != null && b <= 15 && !s.charging_active ? "var(--accent)" : b != null && b <= 30 ? "var(--warn)" : "var(--ok)";
+  $("bat-sub").textContent = (s.charging_active ? "⚡ " : "") + (s.charging || "Charging state unknown");
+
+  $("st-conn").textContent = s.connected ? "Headset connected" : "Headset not connected";
+  $("st-transport").textContent = s.transport === "usb" ? "USB dongle (2.4 GHz)" : s.transport === "bluetooth" ? "Bluetooth" : "–";
+  $("st-mute").textContent = s.muted == null ? "Unknown" : s.muted ? "Muted" : "Live";
+  $("st-mic").textContent = s.mic_connected == null ? "Unknown" : s.mic_connected ? "Yes" : "No";
+
+  if (busy) return;
+
+  const cap = s.capabilities;
+  for (const k of BOOL) {
+    const el = $(k);
+    const v = s[STATUS_KEY[k] || k];
+    el.checked = !!v;
+    setRow(k, cap[k], note);
+  }
+  const sv = $("sidetone_volume");
+  if (document.activeElement !== sv) sv.value = s.sidetone_volume ?? 0;
+  $("sidetone_volume-val").textContent = s.sidetone_volume ?? "";
+  setRow("sidetone_volume", cap.sidetone_volume, note);
+
+  const ao = $("auto_off_minutes");
+  if (!ao.options.length) {
+    for (const m of s.auto_off_options) {
+      const o = document.createElement("option");
+      o.value = m; o.textContent = m === 0 ? "Never" : m + " min";
+      ao.appendChild(o);
+    }
+  }
+  if (document.activeElement !== ao && s.auto_off_minutes != null) {
+    if (![...ao.options].some(o => +o.value === s.auto_off_minutes)) {
+      const o = document.createElement("option");
+      o.value = s.auto_off_minutes; o.textContent = s.auto_off_minutes + " min";
+      ao.appendChild(o);
+    }
+    ao.value = s.auto_off_minutes;
+  }
+  setRow("auto_off_minutes", cap.auto_off_minutes, note);
+
+  renderEq(s, note);
+}
+
+function renderEq(s, note) {
+  const eq = s.eq;
+  const show = eq && eq.presets && eq.presets.length > 0;
+  $("eq-card").hidden = !show;
+  if (!show) return;
+  const sel = $("eq_preset");
+  const sig = JSON.stringify([eq.presets.map(p => p.name), eq.frequencies]);
+  if (sig !== lastEqSig) {
+    lastEqSig = sig;
+    sel.textContent = "";
+    const none = document.createElement("option");
+    none.value = ""; none.textContent = "Select a preset…"; none.disabled = true; sel.appendChild(none);
+    for (const p of eq.presets) {
+      const o = document.createElement("option");
+      o.value = p.name; o.textContent = p.name; sel.appendChild(o);
+    }
+    const wrap = $("bands");
+    wrap.textContent = "";
+    eq.frequencies.forEach((f, i) => {
+      const d = document.createElement("div"); d.className = "band";
+      const db = document.createElement("span"); db.className = "db"; db.id = "bdb" + i;
+      const r = document.createElement("input");
+      r.type = "range"; r.min = -12; r.max = 12; r.step = 0.5; r.id = "band" + i;
+      r.addEventListener("input", () => { dirtyBands = true; db.textContent = (+r.value).toFixed(1); $("eq-apply-wrap").hidden = false; });
+      const l = document.createElement("span"); l.textContent = f >= 1000 ? (f / 1000) + "k" : f;
+      d.append(db, r, l); wrap.appendChild(d);
+    });
+  }
+  if (document.activeElement !== sel) sel.value = eq.active_preset || "";
+  const writable = s.capabilities.eq_preset.writable;
+  sel.disabled = !writable;
+  $("row-eq_preset").classList.toggle("disabled", !writable);
+  $("eq-sync").textContent = eq.active_preset ? (eq.synced ? "Applied to headset" : "Saved, not yet synced to headset") : "";
+  if (!dirtyBands) {
+    const preset = eq.presets.find(p => p.name === eq.active_preset);
+    const bands = eq.custom_bands || (preset && preset.bands);
+    for (let i = 0; i < eq.frequencies.length; i++) {
+      const r = $("band" + i);
+      r.value = bands ? bands[i] : 0;
+      $("bdb" + i).textContent = bands ? (+bands[i]).toFixed(1) : "–";
+      r.disabled = !s.capabilities.eq_bands.writable;
+    }
+    $("eq-apply-wrap").hidden = true;
+  }
+  $("eq-apply").disabled = !s.capabilities.eq_bands.writable;
+  $("eq-hint").textContent = eq.custom_bands ? "Custom bands are applied (not stored as a preset)." :
+    "Band positions show the selected preset; the headset cannot report its EQ back.";
+}
+
+async function refresh() {
+  try {
+    status = await api("/api/status");
+    if (!busy) showError("");
+    render();
+  } catch (e) {
+    $("conn-dot").className = "dot bad";
+    $("conn-text").textContent = "Server unreachable";
+    showError(e.message);
+  }
+}
+
+for (const k of BOOL) $(k).addEventListener("change", (e) => post({ [k]: e.target.checked }));
+let svTimer = null;
+$("sidetone_volume").addEventListener("input", (e) => {
+  $("sidetone_volume-val").textContent = e.target.value;
+  clearTimeout(svTimer);
+  svTimer = setTimeout(() => post({ sidetone_volume: +e.target.value }), 300);
+});
+$("auto_off_minutes").addEventListener("change", (e) => post({ auto_off_minutes: +e.target.value }));
+$("eq_preset").addEventListener("change", (e) => { dirtyBands = false; post({ eq_preset: e.target.value }); });
+$("eq-apply").addEventListener("click", async () => {
+  const bands = []; for (let i = 0; i < 10; i++) bands.push(+$("band" + i).value);
+  await post({ eq_bands: bands }); dirtyBands = false;
+});
+
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
