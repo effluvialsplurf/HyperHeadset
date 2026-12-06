@@ -20,7 +20,8 @@ use tokio::sync::oneshot;
 use worker::{Command as WorkerCommand, Settings, Shared, Status};
 
 const INDEX_HTML: &str = include_str!("index.html");
-const FAVICON_SVG: &str = include_str!("favicon.svg");
+const FAVICON_PNG: &[u8] = include_bytes!("favicon.png");
+const FAVICON_ICO: &[u8] = include_bytes!("favicon.ico");
 const DEFAULT_PORT: u16 = 8710;
 /// How long a settings request waits for the device thread (a refresh can block for seconds).
 const WRITE_TIMEOUT: Duration = Duration::from_secs(20);
@@ -85,7 +86,7 @@ async fn main() {
 fn router(state: AppState) -> Router {
     Router::new()
         .route("/", get(index))
-        .route("/favicon.svg", get(favicon))
+        .route("/favicon.png", get(favicon))
         .route("/favicon.ico", get(favicon_ico))
         .route("/api/status", get(get_status))
         .route("/api/settings", axum::routing::post(post_settings))
@@ -158,16 +159,12 @@ async fn index() -> Html<&'static str> {
 }
 
 async fn favicon() -> Response {
-    ([(header::CONTENT_TYPE, "image/svg+xml")], FAVICON_SVG).into_response()
+    ([(header::CONTENT_TYPE, "image/png")], FAVICON_PNG).into_response()
 }
 
-/// Browsers probe `/favicon.ico` by default; point them at the SVG instead of a 404.
+/// Browsers probe `/favicon.ico` by default; serve the multi-size icon.
 async fn favicon_ico() -> Response {
-    (
-        StatusCode::TEMPORARY_REDIRECT,
-        [(header::LOCATION, "/favicon.svg")],
-    )
-        .into_response()
+    ([(header::CONTENT_TYPE, "image/x-icon")], FAVICON_ICO).into_response()
 }
 
 async fn get_status(State(app): State<AppState>) -> Response {
