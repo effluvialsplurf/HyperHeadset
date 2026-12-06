@@ -243,6 +243,24 @@ For the action, select _Toggle Mute_, then click _Record Keybind_ and press the 
 Discord should now automatically mute and unmute when the headset does.
 Because the action only toggles Discord's state, you may need to synchronize it once by manually muting or unmuting Discord.
 
+## Web UI
+
+An optional local web interface (`hyper_headset_web`) shows battery, charging, connection, and mic state, and lets you change the settings your headset supports (mute, side tone, surround sound, voice prompt, playback mute, noise gate, automatic shutdown, EQ presets and bands).
+
+```sh
+cargo install --path . --features web
+hyper_headset_web            # then open http://127.0.0.1:8710
+hyper_headset_web --port 9000 --refresh-interval 5
+```
+
+Notes:
+
+- **Localhost only.** The server binds to `127.0.0.1` and rejects requests with an unexpected `Host` header (DNS rebinding) and state-changing requests from other origins (CSRF). Writes are `POST /api/settings` with a JSON body only. There is no authentication, so any local user or process can reach it; do not forward the port.
+- **Bluetooth is read-only.** Over Bluetooth only battery, voice prompt, and automatic shutdown can be read, and nothing can be changed. The UI disables the controls and says so; use the USB dongle to change settings.
+- The server uses the same connection logic as the tray app and CLI. If the tray is running, both talk to the headset; prefer to run only one of them.
+
+API: `GET /api/status` returns the latest snapshot including a `capabilities` object (`readable`/`writable` per setting for the current device and transport). `POST /api/settings` takes a partial body such as `{"mute": true, "sidetone_volume": 50, "auto_off_minutes": 30, "eq_preset": "Flat"}` (other keys: `sidetone`, `surround_sound`, `voice_prompt`, `playback_muted`, `noise_gate`, `eq_bands` with 10 gains in dB). Unsupported or read-only settings return a 4xx with an error message.
+
 ## Contributing / TODOs
 
 - [ ] Add Docs
