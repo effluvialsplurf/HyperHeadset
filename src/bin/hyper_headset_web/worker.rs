@@ -207,6 +207,12 @@ pub struct Status {
     pub sidetone_volume_steps: Vec<u8>,
     pub updated_at_ms: u64,
     pub last_error: Option<String>,
+    /// The dongle reports the headset as connected, but a full query cycle got no reply
+    /// beyond that, so every other field stays null. Settings can still be written; their
+    /// state just can't be read back.
+    pub replies_missing: bool,
+    /// Explanation (and fix, if known) for `replies_missing`.
+    pub replies_missing_hint: Option<String>,
 }
 
 impl Status {
@@ -239,6 +245,8 @@ impl Status {
             sidetone_volume_steps: SIDETONE_VOLUME_STEPS.to_vec(),
             updated_at_ms: now_ms(),
             last_error: None,
+            replies_missing: false,
+            replies_missing_hint: None,
         }
     }
 
@@ -275,6 +283,7 @@ impl Status {
             eq_preset: cap(props.active_eq_preset.is_some(), props.can_set_equalizer),
             eq_bands: cap(false, props.can_set_equalizer),
         };
+        let replies_missing = props.connected == Some(true) && headset_replies_missing(headset);
         let eq = if usb && props.can_set_equalizer {
             eq_status(&props, custom_bands)
         } else {
@@ -313,7 +322,56 @@ impl Status {
             sidetone_volume_steps: SIDETONE_VOLUME_STEPS.to_vec(),
             updated_at_ms: now_ms(),
             last_error,
+            replies_missing,
+            replies_missing_hint: replies_missing
+                .then(|| replies_missing_hint(props.vendor_id, props.product_id)),
         }
+    }
+}
+
+/// Whether a full active refresh has run on this USB connection without any reply
+/// beyond the dongle's own connected-status answer.
+fn headset_replies_missing(headset: &Headset) -> bool {
+    match headset {
+        Headset::Hid(device) => {
+            let state = device.get_device_state();
+            no_replies_observed(
+                state.active_refresh_attempted,
+                state.non_connected_query_ever_answered,
+            )
+        }
+        #[allow(unreachable_patterns)]
+        _ => false,
+    }
+}
+
+fn no_replies_observed(
+    active_refresh_attempted: bool,
+    non_connected_query_ever_answered: bool,
+) -> bool {
+    active_refresh_attempted && !non_connected_query_ever_answered
+}
+
+/// Cloud III S Wireless dongles (03f0:02cc, 03f0:06be).
+const CLOUD_III_S_IDS: [(u16, u16); 2] = [(0x03f0, 0x02cc), (0x03f0, 0x06be)];
+
+fn replies_missing_hint(vendor_id: u16, product_id: u16) -> String {
+    let base = "The dongle says the headset is connected, but the headset's replies are not \
+                reaching this computer, so battery, mute, side tone and the other settings \
+                can't be read. Changes are still sent to the headset; they just can't be \
+                confirmed.";
+    if CLOUD_III_S_IDS.contains(&(vendor_id, product_id)) {
+        format!(
+            "{base} This is a known Cloud III S dongle firmware issue on Linux (upstream \
+             issue #36): the dongle stops forwarding replies when Linux first asks it for a \
+             short configuration descriptor. Fix (kernel 7.2 or newer): run `echo \
+             {vendor_id:04x}:{product_id:04x}:r | sudo tee /sys/module/usbcore/parameters/quirks`, \
+             then unplug the dongle, wait about 5 s and plug it back in. To keep it after a \
+             reboot, add `usbcore.quirks={vendor_id:04x}:{product_id:04x}:r` to the kernel \
+             command line."
+        )
+    } else {
+        base.to_string()
     }
 }
 
@@ -434,13 +492,19 @@ fn run(refresh_interval: Duration, shared: Shared, rx: Receiver<Command>) {
             for cmd in first.into_iter().chain(rx.try_iter().collect::<Vec<_>>()) {
                 let result = apply_settings(&mut device, cmd.settings, &mut custom_bands);
                 last_error = result.as_ref().err().cloned();
-                let _ = cmd.reply.send(result);
-                std::thread::sleep(RESPONSE_DELAY);
-                let _ = device.active_refresh_state();
+                // Read the result back, unless this connection has shown it gets no
+                // replies: then a refresh only delays the response by several seconds.
+                if !headset_replies_missing(&device) {
+                    std::thread::sleep(RESPONSE_DELAY);
+                    let _ = device.active_refresh_state();
+                }
                 publish(
                     &shared,
                     Status::from_headset(&device, custom_bands.as_deref(), last_error.clone()),
                 );
+                // Reply only now, so the HTTP response carries the state read back after
+                // the write rather than the state from before it.
+                let _ = cmd.reply.send(result);
             }
 
             if let Some(eq) = eq.as_mut() {
@@ -608,6 +672,39 @@ mod tests {
             .validate_values()
             .is_err());
         assert!(parse(r#"{}"#).unwrap().is_empty());
+    }
+
+    #[test]
+    fn unknown_values_serialize_as_null_not_false() {
+        let json = serde_json::to_value(Status::disconnected()).unwrap();
+        for key in [
+            "sidetone",
+            "muted",
+            "mic_connected",
+            "battery_level",
+            "voice_prompt",
+        ] {
+            assert!(json[key].is_null(), "{key} should be null when unknown");
+        }
+        assert_eq!(json["replies_missing"], false);
+    }
+
+    #[test]
+    fn replies_missing_only_after_a_full_refresh_without_answers() {
+        assert!(
+            !no_replies_observed(false, false),
+            "no refresh yet: no verdict"
+        );
+        assert!(no_replies_observed(true, false));
+        assert!(!no_replies_observed(true, true));
+    }
+
+    #[test]
+    fn replies_missing_hint_names_the_quirk_for_cloud_iii_s() {
+        let hint = replies_missing_hint(0x03f0, 0x02cc);
+        assert!(hint.contains("echo 03f0:02cc:r | sudo tee /sys/module/usbcore/parameters/quirks"));
+        assert!(replies_missing_hint(0x03f0, 0x06be).contains("03f0:06be:r"));
+        assert!(!replies_missing_hint(0x0951, 0x1718).contains("quirks"));
     }
 
     #[test]

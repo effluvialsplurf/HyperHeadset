@@ -47,6 +47,9 @@
   .switch input:checked + span { background: var(--accent); }
   .switch input:checked + span::after { transform: translateX(20px); }
   .switch input:disabled { cursor: not-allowed; } .switch input:disabled + span { opacity: .45; }
+  .switch input:indeterminate + span { background: repeating-linear-gradient(45deg, #3a4150 0 6px, #2c323e 6px 12px); }
+  .switch input:indeterminate + span::after { transform: translateX(10px); opacity: .6; }
+  .state { display: block; color: var(--warn); font-size: 12px; }
   .switch input:focus-visible + span { outline: 2px solid #fff; outline-offset: 2px; }
   input[type=range] { width: 200px; accent-color: var(--accent); }
   select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; }
@@ -72,6 +75,7 @@
 
   <div class="error" id="error" hidden></div>
   <div class="notice" id="readonly" hidden></div>
+  <div class="notice" id="replies" hidden></div>
 
   <div class="card empty" id="empty" hidden>
     <strong>No headset found</strong>
@@ -96,21 +100,21 @@
 
     <div class="card">
       <h2>Settings</h2>
-      <div class="row" id="row-mute"><div class="label">Mute microphone</div>
+      <div class="row" id="row-mute"><div class="label">Mute microphone<span class="state" id="state-mute"></span></div>
         <label class="switch"><input type="checkbox" id="mute"><span></span></label></div>
-      <div class="row" id="row-sidetone"><div class="label">Side tone<small>Hear your own voice</small></div>
+      <div class="row" id="row-sidetone"><div class="label">Side tone<small>Hear your own voice</small><span class="state" id="state-sidetone"></span></div>
         <label class="switch"><input type="checkbox" id="sidetone"><span></span></label></div>
       <div class="row" id="row-sidetone_volume"><div class="label">Side tone volume</div>
         <div class="ctl"><input type="range" id="sidetone_volume" min="0" max="250" step="25"><span class="val" id="sidetone_volume-val"></span></div></div>
-      <div class="row" id="row-surround_sound"><div class="label">Surround sound</div>
+      <div class="row" id="row-surround_sound"><div class="label">Surround sound<span class="state" id="state-surround_sound"></span></div>
         <label class="switch"><input type="checkbox" id="surround_sound"><span></span></label></div>
-      <div class="row" id="row-voice_prompt"><div class="label">Voice prompts</div>
+      <div class="row" id="row-voice_prompt"><div class="label">Voice prompts<span class="state" id="state-voice_prompt"></span></div>
         <label class="switch"><input type="checkbox" id="voice_prompt"><span></span></label></div>
-      <div class="row" id="row-playback_muted"><div class="label">Mute playback<small>Silent mode</small></div>
+      <div class="row" id="row-playback_muted"><div class="label">Mute playback<small>Silent mode</small><span class="state" id="state-playback_muted"></span></div>
         <label class="switch"><input type="checkbox" id="playback_muted"><span></span></label></div>
-      <div class="row" id="row-noise_gate"><div class="label">Noise gate</div>
+      <div class="row" id="row-noise_gate"><div class="label">Noise gate<span class="state" id="state-noise_gate"></span></div>
         <label class="switch"><input type="checkbox" id="noise_gate"><span></span></label></div>
-      <div class="row" id="row-auto_off_minutes"><div class="label">Automatic shutdown</div>
+      <div class="row" id="row-auto_off_minutes"><div class="label">Automatic shutdown<span class="state" id="state-auto_off_minutes"></span></div>
         <select id="auto_off_minutes"></select></div>
     </div>
 
@@ -134,6 +138,9 @@ let status = null;
 let busy = 0;               // in-flight writes; pause UI refresh while > 0
 let dirtyBands = false;     // user is editing EQ bands
 let lastEqSig = "";
+// Values this page wrote that the headset has not (yet) reported back. Some headsets
+// never answer reads, so without this a successful write would look like it reverted.
+const sent = {};
 
 function showError(msg) { const e = $("error"); e.textContent = msg || ""; e.hidden = !msg; }
 
@@ -146,6 +153,7 @@ async function api(path, opts) {
 }
 
 async function post(settings) {
+  for (const [k, v] of Object.entries(settings)) sent[k] = v;
   busy++;
   showError("");
   try {
@@ -156,9 +164,10 @@ async function post(settings) {
     });
     if (res.status) { status = res.status; render(); }
   } catch (e) {
+    for (const k of Object.keys(settings)) delete sent[k];
     showError(e.message);
     await refresh();
-  } finally { busy--; }
+  } finally { busy--; render(); }
 }
 
 function setRow(key, cap, readOnlyNote) {
@@ -186,6 +195,10 @@ function render() {
   else { dot.className = "dot ok"; $("conn-text").textContent = "Connected"; }
   if (!found) { $("readonly").hidden = true; return; }
 
+  const rp = $("replies");
+  rp.hidden = !s.replies_missing;
+  rp.textContent = s.replies_missing_hint || "";
+
   const ro = $("readonly");
   ro.hidden = !s.read_only;
   ro.textContent = s.read_only_reason || "Read-only connection";
@@ -202,7 +215,7 @@ function render() {
   $("st-conn").textContent = s.connected ? "Headset connected" : "Headset not connected";
   $("st-transport").textContent = s.transport === "usb" ? "USB dongle (2.4 GHz)" : s.transport === "bluetooth" ? "Bluetooth" : "–";
   $("st-mute").textContent = s.muted == null ? "Unknown" : s.muted ? "Muted" : "Live";
-  $("st-mic").textContent = s.mic_connected == null ? "Unknown" : s.mic_connected ? "Yes" : "No";
+  $("st-mic").textContent = s.mic_connected == null ? "Not reported" : s.mic_connected ? "Yes" : "No";
 
   if (busy) return;
 
@@ -210,7 +223,23 @@ function render() {
   for (const k of BOOL) {
     const el = $(k);
     const v = s[STATUS_KEY[k] || k];
-    el.checked = !!v;
+    const st = $("state-" + k);
+    if (v != null) {
+      // The headset reported a value: that is the truth.
+      delete sent[k];
+      el.indeterminate = false;
+      el.checked = v;
+      st.textContent = "";
+    } else if (k in sent) {
+      el.indeterminate = false;
+      el.checked = !!sent[k];
+      st.textContent = "Set to " + (sent[k] ? "on" : "off") + " here; the headset can't confirm it";
+    } else {
+      // Unknown: don't pretend it is off.
+      el.checked = false;
+      el.indeterminate = true;
+      st.textContent = "State unknown (the headset hasn't reported it)";
+    }
     setRow(k, cap[k], note);
   }
   const sv = $("sidetone_volume");
@@ -220,19 +249,29 @@ function render() {
 
   const ao = $("auto_off_minutes");
   if (!ao.options.length) {
+    const unk = document.createElement("option");
+    unk.value = ""; unk.textContent = "Unknown"; unk.disabled = true; ao.appendChild(unk);
     for (const m of s.auto_off_options) {
       const o = document.createElement("option");
       o.value = m; o.textContent = m === 0 ? "Never" : m + " min";
       ao.appendChild(o);
     }
   }
-  if (document.activeElement !== ao && s.auto_off_minutes != null) {
-    if (![...ao.options].some(o => +o.value === s.auto_off_minutes)) {
-      const o = document.createElement("option");
-      o.value = s.auto_off_minutes; o.textContent = s.auto_off_minutes + " min";
-      ao.appendChild(o);
+  const aoKnown = s.auto_off_minutes != null;
+  if (aoKnown) delete sent.auto_off_minutes;
+  const aoVal = aoKnown ? s.auto_off_minutes : sent.auto_off_minutes;
+  $("state-auto_off_minutes").textContent = aoKnown ? "" : aoVal != null
+    ? "Set here; the headset can't confirm it" : "State unknown (the headset hasn't reported it)";
+  if (document.activeElement !== ao) {
+    if (aoVal == null) ao.value = "";
+    else {
+      if (![...ao.options].some(o => o.value !== "" && +o.value === aoVal)) {
+        const o = document.createElement("option");
+        o.value = aoVal; o.textContent = aoVal + " min";
+        ao.appendChild(o);
+      }
+      ao.value = aoVal;
     }
-    ao.value = s.auto_off_minutes;
   }
   setRow("auto_off_minutes", cap.auto_off_minutes, note);
 
